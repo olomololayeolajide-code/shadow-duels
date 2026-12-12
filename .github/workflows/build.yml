@@ -1,0 +1,39 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          command -v unzip || (apt-get update -qq && apt-get install -y -qq unzip)
+          unzip -q ./*.zip
+      - name: Prepare Godot
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot"
+          if [ "$HOME" != "/root" ]; then
+            cp -r /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
+            cp -r /root/.config/godot/. "$HOME/.config/godot/" || true
+          fi
+      - name: Debug keystore
+        working-directory: Shadow_Duels_Godot
+        run: |
+          mkdir -p build
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Import project
+        working-directory: Shadow_Duels_Godot
+        run: godot --headless --import || true
+      - name: Export APK
+        working-directory: Shadow_Duels_Godot
+        run: godot --headless --export-debug "Android" build/ShadowDuels.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShadowDuels-apk
+          path: Shadow_Duels_Godot/build/ShadowDuels.apk
